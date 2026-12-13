@@ -1,0 +1,6 @@
+{
+  "name": "مساعد الأستاذ للرقمنة",
+  "description": "تطبيق شامل لأي أستاذ لإدارة مجلدات العمل وملف الإعدادات التلقائي، واستخراج النقاط من الصور بالذكاء الاصطناعي، وحساب المعدلات والتقديرات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

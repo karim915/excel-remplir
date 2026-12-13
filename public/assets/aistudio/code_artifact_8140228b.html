@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مساعد حجز نقاط الرقمنة والتقديرات بالذكاء الاصطناعي</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Cairo', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .num-input {
+      font-family: 'Inter', sans-serif;
+      direction: ltr;
+      text-align: center;
+    }
+    .badge-excellent { background-color: #dcfce7; color: #166534; }
+    .badge-vgood { background-color: #d1fae5; color: #065f46; }
+    .badge-good { background-color: #dbeafe; color: #1e40af; }
+    .badge-fair { background-color: #e0f2fe; color: #075985; }
+    .badge-pass { background-color: #fef9c3; color: #854d0e; }
+    .badge-below { background-color: #ffedd5; color: #9a3412; }
+    .badge-weak { background-color: #fee2e2; color: #991b1b; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-slate-900 text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-extrabold tracking-tight">مساعد حجز نقاط الرقمنة والتقديرات</h1>
+        <p class="text-xs sm:text-sm text-slate-300">استخراج النقاط من الصور + حساب المعدل الرسمي للتعليم المتوسط + إدراج التقديرات في Excel</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnDemo" type="button" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs sm:text-sm font-semibold transition">
+          تحميل مثال تجريبي
+        </button>
+        <button id="btnExport" type="button" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs sm:text-sm font-bold shadow transition disabled:opacity-40" disabled>
+          تصدير ملف الإكسل (.xlsx)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="hidden fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-50 rounded-xl shadow-lg px-4 py-3 text-sm font-semibold border transition-all"></div>
+
+  <main class="max-w-7xl w-full mx-auto px-4 py-6 space-y-6 flex-1">
+
+    <!-- Step 1 & 2 Controls -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+      <!-- Excel Upload Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">1. ملف الرقمنة</span>
+          <span id="excelFileName" class="text-xs text-slate-500 truncate max-w-[160px]">لم يُحمّل ملف بعد</span>
+        </div>
+        <label class="block cursor-pointer border-2 border-dashed border-slate-300 hover:border-blue-500 rounded-xl p-4 text-center transition">
+          <input id="excelInput" type="file" accept=".xlsx" class="hidden" />
+          <div class="text-sm font-bold text-slate-700">اختر ملف Excel الخاص بالرقمنة</div>
+          <div class="text-xs text-slate-500 mt-1">يحافظ على التنسيق والهيكل الرسمي للوزارة</div>
+        </label>
+        <div>
+          <label for="sheetSelect" class="block text-xs font-bold text-slate-600 mb-1">القسم (ورقة العمل):</label>
+          <select id="sheetSelect" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" disabled>
+            <option value="">— اختر القسم —</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Photo Upload & Gemini Vision Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3 lg:col-span-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-purple-50 text-purple-700">2. تصوير أو رفع كشف النقاط (اختياري)</span>
+          <span id="scanStatus" class="text-xs text-slate-500">جاهز للقراءة</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block cursor-pointer border-2 border-dashed border-slate-300 hover:border-purple-500 rounded-xl p-3 text-center transition h-full flex flex-col justify-center">
+              <input id="photoInput" type="file" accept="image/*" multiple class="hidden" />
+              <div class="text-sm font-bold text-slate-700">رفع أو التقاط صورة الورقة</div>
+              <div id="photoCount" class="text-xs text-slate-500 mt-1">يمكنك اختيار صورة أو أكثر للقسم</div>
+            </label>
+          </div>
+
+          <div class="space-y-2 flex flex-col justify-between">
+            <div>
+              <label for="apiKeyInput" class="block text-xs font-bold text-slate-600 mb-1">مفتاح Gemini API (لحفظه محلياً في متصفحك):</label>
+              <div class="flex gap-1.5">
+                <input id="apiKeyInput" type="password" placeholder="AIza..." class="num-input flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
+                <button id="btnToggleKey" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-100">إظهار</button>
+              </div>
+            </div>
+            <button id="btnScanPhotos" type="button" class="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-bold shadow transition disabled:opacity-40" disabled>
+              استخراج النقاط من الصور بالذكاء الاصطناعي
+            </button>
+          </div>
+        </div>
+
+        <!-- Thumbnail strip -->
+        <div id="photoPreviewStrip" class="hidden flex gap-2 overflow-x-auto pt-1"></div>
+      </div>
+    </section>
+
+    <!-- KPIs & Formula Settings -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+        <div class="text-xs text-slate-500 font-semibold">عدد التلاميذ</div>
+        <div id="kpiCount" class="text-2xl font-extrabold text-slate-900 mt-1">0</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+        <div class="text-xs text-slate-500 font-semibold">نسبة النجاح (≥ 10)</div>
+        <div id="kpiPassRate" class="text-2xl font-extrabold text-emerald-600 mt-1">—</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+        <div class="text-xs text-slate-500 font-semibold">معدل القسم</div>
+        <div id="kpiClassAvg" class="text-2xl font-extrabold text-blue-600 mt-1">—</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+        <div class="text-xs text-slate-500 font-semibold">أعلى معدل</div>
+        <div id="kpiMaxAvg" class="text-2xl font-extrabold text-purple-600 mt-1">—</div>
+      </div>
+    </section>
+
+    <!-- Remarks & Table Toolbar -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50">
+        <div>
+          <h2 id="classBanner" class="text-sm sm:text-base font-extrabold text-slate-800">جدول النقاط والتقديرات</h2>
+          <p class="text-xs text-slate-500">المعادلة الرسمية: ((التقويم + الفرض) ÷ 2 + 2 × الاختبار) ÷ 3</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="obsModeSelect" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold bg-white">
+            <option value="formula">إدراج التقديرات كصيغة Excel تلقائية</option>
+            <option value="text">إدراج التقديرات كنص ثابت</option>
+          </select>
+          <button id="btnApplyObs" type="button" class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold transition disabled:opacity-40" disabled>
+            تحديث جميع التقديرات
+          </button>
+          <button id="btnClearGrades" type="button" class="px-3 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold transition disabled:opacity-40" disabled>
+            مسح النقاط
+          </button>
+        </div>
+      </div>
+
+      <!-- Table -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-right border-collapse">
+          <thead class="bg-slate-100 text-slate-700 text-xs font-bold border-b border-slate-200">
+            <tr>
+              <th class="py-3 px-3 text-center w-12">#</th>
+              <th class="py-3 px-3">اللقب والاسم</th>
+              <th class="py-3 px-2 text-center w-24">التقويم /20</th>
+              <th class="py-3 px-2 text-center w-24">الفرض /20</th>
+              <th class="py-3 px-2 text-center w-24">الاختبار /20</th>
+              <th class="py-3 px-2 text-center w-24">المعدل /20</th>
+              <th class="py-3 px-3 text-center w-40">التقديرات</th>
+            </tr>
+          </thead>
+          <tbody id="studentsTbody" class="divide-y divide-slate-100">
+            <tr>
+              <td colspan="7" class="py-10 text-center text-slate-400 text-sm">
+                حمّل ملف الإكسل أو اضغط على «تحميل مثال تجريبي» للبدء.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // State
+    let workbook = null;
+    let fileName = "كشف_النقاط.xlsx";
+    let sheetNames = [];
+    let activeSheetName = "";
+    let uploadedImages = []; // { name, base64, mimeType, url }
+    let studentsBySheet = {}; // { sheetName: [ { row, matricule, nom, prenom, eval, devoir, examen, obs } ] }
+
+    const $ = (id) => document.getElementById(id);
+
+    // Load saved API key safely
+    try {
+      const savedKey = localStorage.getItem("cem_gemini_api_key");
+      if (savedKey) $("apiKeyInput").value = savedKey;
+    } catch (_) {}
+
+    $("apiKeyInput").addEventListener("input", (e) => {
+      try {
+        localStorage.setItem("cem_gemini_api_key", e.target.value.trim());
+      } catch (_) {}
+      updateButtons();
+    });
+
+    $("btnToggleKey").addEventListener("click", () => {
+      const inp = $("apiKeyInput");
+      if (inp.type === "password") {
+        inp.type = "text";
+        $("btnToggleKey").textContent = "إخفاء";
+      } else {
+        inp.type = "password";
+        $("btnToggleKey").textContent = "إظهار";
+      }
+    });
+
+    function showToast(msg, type = "info") {
+      const el = $("toast");
+      el.textContent = msg;
+      el.className = "fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-50 rounded-xl shadow-lg px-4 py-3 text-sm font-semibold border transition-all";
+      if (type === "error") {
+        el.classList.add("bg-rose-50", "text-rose-800", "border-rose-200");
+      } else if (type === "success") {
+        el.classList.add("bg-emerald-50", "text-emerald-800", "border-emerald-200");
+      } else {
+        el.classList.add("bg-slate-800", "text-white", "border-slate-700");
+      }
+      el.classList.remove("hidden");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add("hidden"), 4500);
+    }
+
+    function computeAverage(ev, dev, ex) {
+      if (ev === null || dev === null || ex === null || ev === "" || dev === "" || ex === "") return null;
+      const e = Number(ev), d = Number(dev), x = Number(ex);
+      if (Number.isNaN(e) || Number.isNaN(d) || Number.isNaN(x)) return null;
+      return ((e + d) / 2 + 2 * x) / 3;
+    }
+
+    function getAppreciation(avg) {
+      if (avg === null) return { text: "", cls: "" };
+      if (avg >= 18) return { text: "نتائج ممتازة", cls: "badge-excellent" };
+      if (avg >= 16) return { text: "نتائج جيدة جدا", cls: "badge-vgood" };
+      if (avg >= 14) return { text: "نتائج جيدة", cls: "badge-good" };
+      if (avg >= 12) return { text: "نتائج حسنة", cls: "badge-fair" };
+      if (avg >= 10) return { text: "نتائج مقبولة", cls: "badge-pass" };
+      if (avg >= 7) return { text: "دون المتوسط", cls: "badge-below" };
+      return { text: "نتائج ضعيفة", cls: "badge-weak" };
+    }
+
+    function parseNum(v) {
+      if (v === null || v === undefined || v === "") return null;
+      if (typeof v === "object" && v.result !== undefined) v = v.result;
+      const s = String(v).replace(",", ".").trim();
+      if (!s) return null;
+      const n = Number(s);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function updateButtons() {
+      const hasStudents = activeSheetName && (studentsBySheet[activeSheetName] || []).length > 0;
+      $("btnExport").disabled = !workbook || !hasStudents;
+      $("btnApplyObs").disabled = !hasStudents;
+      $("btnClearGrades").disabled = !hasStudents;
+      $("btnScanPhotos").disabled = !(hasStudents && uploadedImages.length > 0 && $("apiKeyInput").value.trim().length > 10);
+    }
+
+    // Load Excel file via ExcelJS
+    $("excelInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        fileName = file.name;
+        $("excelFileName").textContent = fileName;
+        const buf = await file.arrayBuffer();
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(buf);
+        workbook = wb;
+        studentsBySheet = {};
+        sheetNames = [];
+
+        wb.eachSheet((ws) => {
+          // Check if it looks like a grade sheet (row 7 or 8 has headers, row 9+ has students)
+          const r8a = String(ws.getCell("A8").value || "");
+          const r7a = String(ws.getCell("A7").value || "");
+          if (r8a.includes("التعريف") || r7a.toLowerCase().includes("matricule") || ws.rowCount >= 9) {
+            const list = [];
+            for (let r = 9; r <= ws.rowCount; r++) {
+              const nom = String(ws.getCell(r, 2).value || "").trim();
+              const prenom = String(ws.getCell(r, 3).value || "").trim();
+              if (!nom && !prenom) continue;
+              const obsCell = ws.getCell(r, 8).value;
+              const obsText = (obsCell && typeof obsCell === "object" && obsCell.result !== undefined)
+                ? String(obsCell.result || "")
+                : (obsCell && typeof obsCell === "object" && obsCell.formula ? "" : String(obsCell || ""));
+              list.push({
+                row: r,
+                matricule: String(ws.getCell(r, 1).value || "").trim(),
+                nom,
+                prenom,
+                eval: parseNum(ws.getCell(r, 5).value),
+                devoir: parseNum(ws.getCell(r, 6).value),
+                examen: parseNum(ws.getCell(r, 7).value),
+                obs: obsText,
+                banner: String(ws.getCell("A5").value || ws.name)
+              });
+            }
+            if (list.length > 0) {
+              sheetNames.push(ws.name);
+              studentsBySheet[ws.name] = list;
+            }
+          }
+        });
+
+        const sel = $("sheetSelect");
+        sel.innerHTML = "";
+        if (sheetNames.length === 0) {
+          sel.innerHTML = '<option value="">لم يتم العثور على قوائم تلاميذ</option>';
+          sel.disabled = true;
+          showToast("لم يتم التعرف على أوراق النقاط في هذا الملف.", "error");
+          return;
+        }
+        sheetNames.forEach((name) => {
+          const opt = document.createElement("option");
+          opt.value = name;
+          const first = studentsBySheet[name][0];
+          const match = first && first.banner ? first.banner.match(/الفوج التربوي\s*:\s*([^\n]+)/) : null;
+          opt.textContent = match ? `${name} — ${match[1].trim()}` : name;
+          sel.appendChild(opt);
+        });
+        sel.disabled = false;
+        activeSheetName = sheetNames[0];
+        sel.value = activeSheetName;
+        renderTable();
+        showToast(`تم تحميل ${sheetNames.length} أقسام بنجاح.`, "success");
+      } catch (err) {
+        console.error(err);
+        showToast("تعذر قراءة ملف الإكسل. تأكد من أنه بصيغة .xlsx صالحة.", "error");
+      }
+    });
+
+    $("sheetSelect").addEventListener("change", (e) => {
+      activeSheetName = e.target.value;
+      renderTable();
+    });
+
+    // Demo Data
+    $("btnDemo").addEventListener("click", async () => {
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("2200001");
+      ws.views = [{ rightToLeft: true }];
+      ws.getCell("A5").value = "وثيقة حجز النقاط — الفوج التربوي : ثانية متوسط 1 — مادة : اللغة الفرنسية";
+      ws.getRow(8).values = ["رقم التعريف", "اللقب", "الاسم", "تاريخ الميلاد", "معدل تقويم النشاطات /20", "الفرض /20", "الإختبار /20", "التقديرات"];
+      const sample = [
+        ["1001420010201500", "بكرو", "أحمد", "2014-03-25", 16, 13.5, 14],
+        ["1101420010728200", "بولومة", "صفاء", "2014-10-11", 19, 15, 16.5],
+        ["1101420010562000", "كوري", "رهام", "2014-08-12", 19, 18.5, 19.5],
+        ["1001320020228400", "حمادي", "زين العابدين", "2013-04-15", 10, 8, 9],
+        ["1001020020493700", "جرفي", "خليفة", "2010-10-03", 12, 5, 6]
+      ];
+      sample.forEach((row, idx) => {
+        ws.getRow(9 + idx).values = row;
+      });
+      workbook = wb;
+      fileName = "نموذج_تجريبي_الفصل_الأول.xlsx";
+      $("excelFileName").textContent = fileName;
+      sheetNames = ["2200001"];
+      activeSheetName = "2200001";
+      studentsBySheet = {
+        "2200001": sample.map((s, i) => ({
+          row: 9 + i, matricule: s[0], nom: s[1], prenom: s[2],
+          eval: s[4], devoir: s[5], examen: s[6], obs: "",
+          banner: ws.getCell("A5").value
+        }))
+      };
+      const sel = $("sheetSelect");
+      sel.innerHTML = '<option value="2200001">2200001 — ثانية متوسط 1 (مثال)</option>';
+      sel.disabled = false;
+      applyAppreciationsToActive();
+      renderTable();
+      showToast("تم تحميل المثال التجريبي.", "success");
+    });
+
+    // Photos upload
+    $("photoInput").addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+      uploadedImages = [];
+      const strip = $("photoPreviewStrip");
+      strip.innerHTML = "";
+      for (const f of files) {
+        const dataUrl = await new Promise((res) => {
+          const reader = new FileReader();
+          reader.onload = () => res(reader.result);
+          reader.readAsDataURL(f);
+        });
+        const [header, base64] = dataUrl.split(",");
+        const mimeMatch = header.match(/data:(.*?);/);
+        uploadedImages.push({
+          name: f.name,
+          base64,
+          mimeType: mimeMatch ? mimeMatch[1] : "image/jpeg",
+          url: dataUrl
+        });
+        const img = document.createElement("img");
+        img.src = dataUrl;
+        img.alt = f.name;
+        img.className = "h-16 w-16 object-cover rounded-lg border border-slate-200 shrink-0";
+        strip.appendChild(img);
+      }
+      strip.classList.remove("hidden");
+      $("photoCount").textContent = `تم اختيار ${uploadedImages.length} صورة`;
+      updateButtons();
+    });
+
+    // Gemini Vision OCR
+    $("btnScanPhotos").addEventListener("click", async () => {
+      const apiKey = $("apiKeyInput").value.trim();
+      const list = studentsBySheet[activeSheetName] || [];
+      if (!apiKey || list.length === 0 || uploadedImages.length === 0) return;
+
+      $("btnScanPhotos").disabled = true;
+      $("scanStatus").textContent = "جاري قراءة النقاط ومطابقة الأسماء...";
+
+      const studentPromptList = list.map((s) => `row ${s.row}: ${s.nom} ${s.prenom}`).join("\n");
+      const prompt = `You are an expert Algerian school grade entry assistant.
+Below is the official Arabic student list from Excel for class "${activeSheetName}":
+${studentPromptList}
+
+Inspect the attached photo(s) of handwritten grade sheets (columns: Evaluation /20, Devoir /20, Examen /20).
+Notes on handwriting:
+- Student names on paper may be in French/Latin script and may be in a DIFFERENT order than the Excel list. Match each student carefully by transliteration.
+- Half-points are often written as ",5" or a small "5" (e.g., 10,5 -> 10.5).
+- If a grade is crossed out and corrected next to it (often in red), use the corrected grade.
+- If a grade is "Ab", "/", or missing, return null for that field.
+
+Return ONLY valid JSON (no markdown fences) as an array of objects:
+[{"row": <number>, "eval": <number|null>, "devoir": <number|null>, "examen": <number|null>}]`;
+
+      try {
+        const parts = [{ text: prompt }];
+        uploadedImages.forEach((img) => {
+          parts.push({ inline_data: { mime_type: img.mimeType, data: img.base64 } });
+        });
+
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts }],
+              generationConfig: { temperature: 0.1, responseMimeType: "application/json" }
+            })
+          }
+        );
+
+        if (!resp.ok) {
+          const errText = await resp.text();
+          throw new Error(`HTTP ${resp.status}: ${errText.slice(0, 140)}`);
+        }
+
+        const data = await resp.json();
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+        const cleaned = rawText.replace(/```json|```/g, "").trim();
+        const parsed = JSON.parse(cleaned);
+
+        let updatedCount = 0;
+        const byRow = new Map(list.map((s) => [s.row, s]));
+        for (const item of parsed) {
+          const st = byRow.get(Number(item.row));
+          if (st) {
+            st.eval = parseNum(item.eval);
+            st.devoir = parseNum(item.devoir);
+            st.examen = parseNum(item.examen);
+            updatedCount++;
+          }
+        }
+        applyAppreciationsToActive();
+        renderTable();
+        $("scanStatus").textContent = `تمت مطابقة ${updatedCount} تلميذ`;
+        showToast(`تم استخراج نقاط ${updatedCount} تلميذ وإدراج التقديرات.`, "success");
+      } catch (err) {
+        console.error(err);
+        $("scanStatus").textContent = "حدث خطأ أثناء القراءة";
+        showToast("فشل استخراج النقاط. تحقق من مفتاح API أو جودة الصورة.", "error");
+      } finally {
+        updateButtons();
+      }
+    });
+
+    function applyAppreciationsToActive() {
+      const list = studentsBySheet[activeSheetName] || [];
+      list.forEach((s) => {
+        const avg = computeAverage(s.eval, s.devoir, s.examen);
+        s.obs = getAppreciation(avg).text;
+      });
+    }
+
+    $("btnApplyObs").addEventListener("click", () => {
+      applyAppreciationsToActive();
+      renderTable();
+      showToast("تم تحديث التقديرات لجميع التلاميذ.", "success");
+    });
+
+    $("btnClearGrades").addEventListener("click", () => {
+      const list = studentsBySheet[activeSheetName] || [];
+      list.forEach((s) => {
+        s.eval = null; s.devoir = null; s.examen = null; s.obs = "";
+      });
+      renderTable();
+      showToast("تم مسح نقاط القسم الحالي.", "info");
+    });
+
+    function renderTable() {
+      const tbody = $("studentsTbody");
+      const list = studentsBySheet[activeSheetName] || [];
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="py-10 text-center text-slate-400">لا توجد بيانات لهذا القسم.</td></tr>';
+        updateKPIs([]);
+        updateButtons();
+        return;
+      }
+
+      $("classBanner").textContent = list[0].banner || `القسم: ${activeSheetName}`;
+      tbody.innerHTML = "";
+
+      list.forEach((s, idx) => {
+        const avg = computeAverage(s.eval, s.devoir, s.examen);
+        const app = getAppreciation(avg);
+        const tr = document.createElement("tr");
+        tr.className = "hover:bg-slate-50 transition";
+        tr.innerHTML = `
+          <td class="py-2 px-3 text-center text-xs text-slate-500 font-semibold">${idx + 1}</td>
+          <td class="py-2 px-3 font-bold text-slate-800 whitespace-nowrap">${s.nom} ${s.prenom}</td>
+          <td class="py-1.5 px-2 text-center">
+            <input data-row="${s.row}" data-field="eval" type="number" step="0.25" min="0" max="20" value="${s.eval ?? ""}" class="num-input w-20 rounded-lg border border-slate-300 px-2 py-1 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </td>
+          <td class="py-1.5 px-2 text-center">
+            <input data-row="${s.row}" data-field="devoir" type="number" step="0.25" min="0" max="20" value="${s.devoir ?? ""}" class="num-input w-20 rounded-lg border border-slate-300 px-2 py-1 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </td>
+          <td class="py-1.5 px-2 text-center">
+            <input data-row="${s.row}" data-field="examen" type="number" step="0.25" min="0" max="20" value="${s.examen ?? ""}" class="num-input w-20 rounded-lg border border-slate-300 px-2 py-1 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </td>
+          <td class="py-2 px-2 text-center font-bold num-input ${avg !== null ? (avg >= 10 ? "text-emerald-700" : "text-rose-600") : "text-slate-400"}">
+            ${avg !== null ? avg.toFixed(2) : "—"}
+          </td>
+          <td class="py-2 px-3 text-center">
+            ${s.obs ? `<span class="inline-block px-2.5 py-1 rounded-full text-xs font-bold ${app.cls || "bg-slate-100 text-slate-700"}">${s.obs}</span>` : '<span class="text-xs text-slate-400">—</span>'}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      updateKPIs(list);
+      updateButtons();
+    }
+
+    // Delegate input edits
+    $("studentsTbody").addEventListener("input", (e) => {
+      const inp = e.target;
+      if (!inp.matches("input[data-row]")) return;
+      const rowNum = Number(inp.dataset.row);
+      const field = inp.dataset.field;
+      const list = studentsBySheet[activeSheetName] || [];
+      const st = list.find((x) => x.row === rowNum);
+      if (!st) return;
+
+      let val = parseNum(inp.value);
+      if (val !== null) {
+        if (val < 0) val = 0;
+        if (val > 20) val = 20;
+      }
+      st[field] = val;
+      const avg = computeAverage(st.eval, st.devoir, st.examen);
+      const app = getAppreciation(avg);
+      st.obs = app.text;
+
+      // Update average and badge cells in-place without losing input focus
+      const tr = inp.closest("tr");
+      const avgTd = tr.children[5];
+      const obsTd = tr.children[6];
+      avgTd.textContent = avg !== null ? avg.toFixed(2) : "—";
+      avgTd.className = `py-2 px-2 text-center font-bold num-input ${avg !== null ? (avg >= 10 ? "text-emerald-700" : "text-rose-600") : "text-slate-400"}`;
+      obsTd.innerHTML = st.obs
+        ? `<span class="inline-block px-2.5 py-1 rounded-full text-xs font-bold ${app.cls || "bg-slate-100 text-slate-700"}">${st.obs}</span>`
+        : '<span class="text-xs text-slate-400">—</span>';
+      updateKPIs(list);
+    });
+
+    function updateKPIs(list) {
+      $("kpiCount").textContent = list.length;
+      const avgs = list.map((s) => computeAverage(s.eval, s.devoir, s.examen)).filter((a) => a !== null);
+      if (avgs.length === 0) {
+        $("kpiPassRate").textContent = "—";
+        $("kpiClassAvg").textContent = "—";
+        $("kpiMaxAvg").textContent = "—";
+        return;
+      }
+      const passed = avgs.filter((a) => a >= 10).length;
+      const sum = avgs.reduce((acc, v) => acc + v, 0);
+      const max = Math.max(...avgs);
+      $("kpiPassRate").textContent = `${((passed / avgs.length) * 100).toFixed(1)}%`;
+      $("kpiClassAvg").textContent = (sum / avgs.length).toFixed(2);
+      $("kpiMaxAvg").textContent = max.toFixed(2);
+    }
+
+    // Export Excel
+    $("btnExport").addEventListener("click", async () => {
+      if (!workbook) return;
+      const mode = $("obsModeSelect").value;
+      try {
+        for (const sName of sheetNames) {
+          const ws = workbook.getWorksheet(sName);
+          const list = studentsBySheet[sName] || [];
+          for (const st of list) {
+            const r = st.row;
+            ws.getCell(r, 5).value = st.eval;
+            ws.getCell(r, 6).value = st.devoir;
+            ws.getCell(r, 7).value = st.examen;
+            if (mode === "formula") {
+              const m = `((E${r}+F${r})/2+2*G${r})/3`;
+              ws.getCell(r, 8).value = {
+                formula: `IF(OR(E${r}="",F${r}="",G${r}=""),"",IF(${m}>=18,"نتائج ممتازة",IF(${m}>=16,"نتائج جيدة جدا",IF(${m}>=14,"نتائج جيدة",IF(${m}>=12,"نتائج حسنة",IF(${m}>=10,"نتائج مقبولة",IF(${m}>=7,"دون المتوسط","نتائج ضعيفة")))))))`,
+                result: st.obs || ""
+              };
+            } else {
+              ws.getCell(r, 8).value = st.obs || null;
+            }
+          }
+          const colH = ws.getColumn(8);
+          if (!colH.width || colH.width < 18) colH.width = 18;
+        }
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const blob = new Blob([buffer], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fileName.replace(/\.xlsx$/i, "") + "_مملوء.xlsx";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast("تم تصدير ملف الإكسل بنجاح!", "success");
+      } catch (err) {
+        console.error(err);
+        showToast("حدث خطأ أثناء تصدير الملف.", "error");
+      }
+    });
+  </script>
+</body>
+</html>
